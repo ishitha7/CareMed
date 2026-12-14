@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Residents | CareMed{% endblock %}
+{% block content %}
+<div class="page-heading"><div><div class="eyebrow">RESIDENT DIRECTORY</div><h1>Residents</h1><p class="muted">Manage the people whose medicine schedules are recorded.</p></div>
+<a class="btn primary" href="{{ url_for('add_resident') }}">+ Add resident</a></div>
+<section class="panel">
+{% if residents %}
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>Age</th><th>Room</th><th>Emergency contact</th><th>Action</th></tr></thead><tbody>
+{% for r in residents %}<tr><td>{{ r.name }}</td><td>{{ r.age or '—' }}</td><td>{{ r.room_no or '—' }}</td><td>{{ r.contact_person or '—' }}</td>
+<td><form method="post" action="{{ url_for('delete_resident', resident_id=r.id) }}" onsubmit="return confirm('Delete this resident and related records?')"><button class="text-button danger-text">Delete</button></form></td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<div class="empty">No residents added yet.</div>{% endif %}
+</section>
+{% endblock %}

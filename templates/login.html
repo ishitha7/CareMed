@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Staff Login | CareMed{% endblock %}
+{% block content %}
+<section class="login-card">
+    <div class="eyebrow">SDG 3 · GOOD HEALTH AND WELL-BEING</div>
+    <h1>Welcome back</h1>
+    <p class="muted">A simple medication record-keeping tool for senior-care facilities.</p>
+    <form method="post">
+        <label>Username</label>
+        <input name="username" required autocomplete="username">
+        <label>Password</label>
+        <input type="password" name="password" required autocomplete="current-password">
+        <button class="btn primary full" type="submit">Login</button>
+    </form>
+    <p class="hint">Demo login: <b>admin</b> / <b>admin123</b></p>
+</section>
+{% endblock %}

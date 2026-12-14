@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Medicines | CareMed{% endblock %}
+{% block content %}
+<div class="page-heading"><div><div class="eyebrow">PRESCRIPTION SCHEDULES</div><h1>Medicines</h1><p class="muted">Store the medicine and timing exactly as prescribed by an authorized clinician.</p></div></div>
+<section class="form-card">
+<h2>Add medicine schedule</h2>
+{% if residents %}
+<form method="post" action="{{ url_for('add_medication') }}" class="grid-form">
+<div class="field-wide"><label>Resident *</label><select name="resident_id" required><option value="">Select resident</option>{% for r in residents %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select></div>
+<div><label>Medicine name *</label><input name="medicine_name" required></div>
+<div><label>Prescribed dose / instructions *</label><input name="prescribed_dose" placeholder="As written on prescription" required></div>
+<div><label>Scheduled time *</label><input type="time" name="schedule_time" required></div>
+<div><label>Additional instructions</label><input name="instructions" placeholder="Only clinician-provided instructions"></div>
+<div class="field-wide"><button class="btn primary">Save schedule</button></div>
+</form>
+{% else %}<div class="empty">Add a resident before creating a medicine schedule.</div>{% endif %}
+</section>
+<section class="panel">
+<h2>All medicine schedules</h2>
+{% if medications %}
+<div class="table-wrap"><table><thead><tr><th>Resident</th><th>Room</th><th>Medicine</th><th>Dose</th><th>Time</th><th>Instructions</th><th>Status</th><th>Action</th></tr></thead><tbody>
+{% for m in medications %}<tr><td>{{ m.resident_name }}</td><td>{{ m.room_no or '—' }}</td><td>{{ m.medicine_name }}</td><td>{{ m.prescribed_dose }}</td><td>{{ m.schedule_time }}</td><td>{{ m.instructions or '—' }}</td><td><span class="badge {{ 'green' if m.active else 'gray' }}">{{ 'Active' if m.active else 'Inactive' }}</span></td>
+<td><form method="post" action="{{ url_for('toggle_medication', medication_id=m.id) }}"><button class="text-button">{{ 'Deactivate' if m.active else 'Activate' }}</button></form></td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<div class="empty">No medicine schedules have been added.</div>{% endif %}
+</section>
+{% endblock %}

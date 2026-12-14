@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | CareMed{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div><div class="eyebrow">SDG 3 · GOOD HEALTH AND WELL-BEING · {{ today }}</div><h1>CareMed dashboard</h1>
+    <p class="muted">Monitor today's scheduled medicine administration.</p></div>
+    <a class="btn primary" href="{{ url_for('medications') }}">+ Add medicine</a>
+</div>
+<div class="stats">
+    <div class="stat"><span>Residents</span><strong>{{ residents_count }}</strong></div>
+    <div class="stat"><span>Active schedules</span><strong>{{ medicines_count }}</strong></div>
+    <div class="stat"><span>Recorded as given today</span><strong>{{ given_count }}</strong></div>
+    <div class="stat"><span>Recorded as missed today</span><strong>{{ missed_count }}</strong></div>
+</div>
+<section class="panel">
+    <div class="panel-title"><div><h2>Today's medicine schedule</h2><p class="muted">Record each scheduled dose after checking the resident's current prescription.</p></div></div>
+    {% if due %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Time</th><th>Resident</th><th>Room</th><th>Medicine</th><th>Prescribed dose</th><th>Status / Action</th></tr></thead>
+        <tbody>
+        {% for item in due %}
+        <tr>
+            <td>{{ item.schedule_time }}</td><td>{{ item.resident_name }}</td><td>{{ item.room_no or '—' }}</td>
+            <td>{{ item.medicine_name }}</td><td>{{ item.prescribed_dose }}</td>
+            <td>
+            {% if item.today_status %}
+                <span class="badge {{ 'green' if item.today_status == 'Given' else 'red' }}">{{ item.today_status }}</span>
+            {% else %}
+                <form class="record-form" method="post" action="{{ url_for('record_administration', medication_id=item.medication_id) }}">
+                    <input name="note" placeholder="Optional note">
+                    <button class="btn small success" name="status" value="Given">Given</button>
+                    <button class="btn small danger" name="status" value="Missed">Missed</button>
+                </form>
+            {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% else %}
+    <div class="empty">No active medicine schedules yet. Add residents and medicine schedules to begin.</div>
+    {% endif %}
+</section>
+<div class="sdg-banner"><strong>SDG 3 · GOOD HEALTH AND WELL-BEING</strong><span>Supporting organized medication records for senior citizens in care facilities.</span></div>
+<div class="notice"><b>Important:</b> This application records staff actions only. Follow the prescription and the old-age home's clinical procedures. It does not recommend medicines or calculate doses.</div>
+{% endblock %}

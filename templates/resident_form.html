@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Add Resident | CareMed{% endblock %}
+{% block content %}
+<div class="page-heading"><div><div class="eyebrow">RESIDENT DIRECTORY</div><h1>Add resident</h1><p class="muted">Enter basic resident information.</p></div></div>
+<section class="form-card"><form method="post">
+<label>Resident name *</label><input name="name" required>
+<label>Age</label><input type="number" name="age" min="1" max="120">
+<label>Room number</label><input name="room_no">
+<label>Emergency contact person / phone</label><input name="contact_person">
+<div class="form-actions"><a class="btn secondary" href="{{ url_for('residents') }}">Cancel</a><button class="btn primary">Save resident</button></div>
+</form></section>
+{% endblock %}
