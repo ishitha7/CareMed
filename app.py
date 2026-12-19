@@ -1,63 +1,89 @@
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.security import generate_password_hash, check_password_hash
-import sqlite3
+from psycopg2 import connect
+from psycopg2.extras import DictCursor
 from datetime import date, datetime
 from functools import wraps
-from pathlib import Path
+from contextlib import AbstractContextManager
+import os
 
 app = Flask(__name__)
-app.secret_key = "change-this-demo-secret-key"
-DB_NAME = Path(__file__).with_name("medication.db")
+app.secret_key = os.environ.get("SECRET_KEY", "change-this-demo-secret-key")
+
+
+class Database(AbstractContextManager):
+    """Small context manager that keeps the existing db.execute(...) style."""
+    def __enter__(self):
+        database_url = os.environ.get("DATABASE_URL")
+        if not database_url:
+            raise RuntimeError("DATABASE_URL is not set in the environment.")
+        self.conn = connect(database_url, sslmode="require", cursor_factory=DictCursor)
+        return self
+
+    def execute(self, query, params=()):
+        cursor = self.conn.cursor()
+        cursor.execute(query.replace("?", "%s"), params)
+        return cursor
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            if exc_type is None:
+                self.conn.commit()
+            else:
+                self.conn.rollback()
+        finally:
+            self.conn.close()
+        return False
 
 
 def get_db():
-    conn = sqlite3.connect(DB_NAME)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    return Database()
 
 
 def init_db():
     with get_db() as db:
-        db.executescript("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            password_hash TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS residents (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            age INTEGER,
-            room_no TEXT,
-            contact_person TEXT
-        );
-
-        CREATE TABLE IF NOT EXISTS medications (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            resident_id INTEGER NOT NULL,
-            medicine_name TEXT NOT NULL,
-            prescribed_dose TEXT NOT NULL,
-            schedule_time TEXT NOT NULL,
-            instructions TEXT,
-            active INTEGER NOT NULL DEFAULT 1,
-            FOREIGN KEY (resident_id) REFERENCES residents(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS administration_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            medication_id INTEGER NOT NULL,
-            log_date TEXT NOT NULL,
-            scheduled_time TEXT NOT NULL,
-            status TEXT NOT NULL CHECK(status IN ('Given', 'Missed')),
-            staff_name TEXT NOT NULL,
-            note TEXT,
-            recorded_at TEXT NOT NULL,
-            FOREIGN KEY (medication_id) REFERENCES medications(id) ON DELETE CASCADE
-        );
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL
+            )
         """)
-        user = db.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS residents (
+                id SERIAL PRIMARY KEY,
+                name TEXT NOT NULL,
+                age INTEGER,
+                room_no TEXT,
+                contact_person TEXT
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS medications (
+                id SERIAL PRIMARY KEY,
+                resident_id INTEGER NOT NULL REFERENCES residents(id) ON DELETE CASCADE,
+                medicine_name TEXT NOT NULL,
+                prescribed_dose TEXT NOT NULL,
+                schedule_time TEXT NOT NULL,
+                instructions TEXT,
+                active INTEGER NOT NULL DEFAULT 1
+            )
+        """)
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS administration_logs (
+                id SERIAL PRIMARY KEY,
+                medication_id INTEGER NOT NULL REFERENCES medications(id) ON DELETE CASCADE,
+                log_date TEXT NOT NULL,
+                scheduled_time TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('Given', 'Missed')),
+                staff_name TEXT NOT NULL,
+                note TEXT,
+                recorded_at TEXT NOT NULL
+            )
+        """)
+        user = db.execute(
+            "SELECT id FROM users WHERE username = ?", ("admin",)
+        ).fetchone()
         if user is None:
             db.execute(
                 "INSERT INTO users(username, password_hash) VALUES (?, ?)",
@@ -87,7 +113,9 @@ def login():
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         with get_db() as db:
-            user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+            user = db.execute(
+                "SELECT * FROM users WHERE username = ?", (username,)
+            ).fetchone()
         if user and check_password_hash(user["password_hash"], password):
             session["user_id"] = user["id"]
             session["username"] = user["username"]
@@ -107,10 +135,12 @@ def logout():
 def dashboard():
     today = date.today().isoformat()
     with get_db() as db:
-        residents_count = db.execute("SELECT COUNT(*) FROM residents").fetchone()[0]
+        residents_count = db.execute(
+            "SELECT COUNT(*) AS count FROM residents"
+        ).fetchone()["count"]
         medicines_count = db.execute(
-            "SELECT COUNT(*) FROM medications WHERE active = 1"
-        ).fetchone()[0]
+            "SELECT COUNT(*) AS count FROM medications WHERE active = 1"
+        ).fetchone()["count"]
         due = db.execute("""
             SELECT m.id AS medication_id, m.medicine_name, m.prescribed_dose,
                    m.schedule_time, r.name AS resident_name, r.room_no,
@@ -125,13 +155,13 @@ def dashboard():
             ORDER BY m.schedule_time, r.name
         """, (today,)).fetchall()
         given_count = db.execute(
-            "SELECT COUNT(*) FROM administration_logs WHERE log_date=? AND status='Given'",
+            "SELECT COUNT(*) AS count FROM administration_logs WHERE log_date=? AND status='Given'",
             (today,)
-        ).fetchone()[0]
+        ).fetchone()["count"]
         missed_count = db.execute(
-            "SELECT COUNT(*) FROM administration_logs WHERE log_date=? AND status='Missed'",
+            "SELECT COUNT(*) AS count FROM administration_logs WHERE log_date=? AND status='Missed'",
             (today,)
-        ).fetchone()[0]
+        ).fetchone()["count"]
     return render_template(
         "dashboard.html", residents_count=residents_count,
         medicines_count=medicines_count, due=due,
@@ -186,8 +216,12 @@ def medications():
             FROM medications m JOIN residents r ON r.id = m.resident_id
             ORDER BY r.name, m.schedule_time
         """).fetchall()
-        resident_rows = db.execute("SELECT id, name FROM residents ORDER BY name").fetchall()
-    return render_template("medications.html", medications=rows, residents=resident_rows)
+        resident_rows = db.execute(
+            "SELECT id, name FROM residents ORDER BY name"
+        ).fetchall()
+    return render_template(
+        "medications.html", medications=rows, residents=resident_rows
+    )
 
 
 @app.route("/medications/add", methods=["POST"])
@@ -281,3 +315,4 @@ init_db()
 
 if __name__ == "__main__":
     app.run(debug=False)
+
